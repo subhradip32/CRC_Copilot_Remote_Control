@@ -1,26 +1,99 @@
-name: CI Pipeline
-on: 
-  push: # Location of the push branch
-    branches: [main] 
-  pull_request:
-    branches: [main]
+name: CI
 
-# 2. Define the jobs to execute
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build-and-test:
-    # Choose the virtual machine environment
+  backend:
+    name: Backend tests
     runs-on: ubuntu-latest
 
-    # 3. Define the sequential steps
     steps:
-      # Download your repository code onto the runner
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      # Set up your language runtime (example: Python)
-      - name: Set up Python
+      - name: Set up Python 3.14
         uses: actions/setup-python@v5
         with:
-          python-version: '3.14'
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
 
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements-dev.txt
 
+      - name: Compile backend
+        run: python -m compileall -q backend
+
+      - name: Run backend tests
+        env:
+          DATABASE_PATH: ${{ runner.temp }}/copilot-ci.db
+          JWT_SECRET: ci-test-secret
+        run: python -m pytest backend/tests -q
+
+  mobile:
+    name: Expo mobile checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Run TypeScript check
+        working-directory: mobile
+        run: npx tsc --noEmit
+
+      - name: Run Expo Doctor
+        working-directory: mobile
+        run: npx expo-doctor
+
+  extension:
+    name: VS Code extension build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: vs-extention/package-lock.json
+
+      - name: Install extension dependencies
+        working-directory: vs-extention
+        run: npm ci
+
+      - name: Compile extension
+        working-directory: vs-extention
+        run: npm run compile

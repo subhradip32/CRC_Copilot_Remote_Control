@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://copilot-remote-control.local/events.json",
+  "title": "Copilot Remote Control event envelope",
+  "type": "object",
+  "required": ["event_id", "event_type", "schema_version", "timestamp", "source", "payload"],
+  "properties": {
+    "event_id": {"type":"string","format":"uuid"},
+    "event_type": {"type":"string"},
+    "schema_version": {"const":"1.0"},
+    "timestamp": {"type":"string","format":"date-time"},
+    "source": {"enum":["vscode_extension","local_gateway","backend"]},
+    "payload": {"type":"object"}
+  }
+}
