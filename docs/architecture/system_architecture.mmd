@@ -1,0 +1,23 @@
+flowchart TD
+    subgraph LOCAL[Developer machine - local trust boundary]
+      V[VS Code]
+      X[TypeScript extension]
+      H[Copilot Agent Hooks adapter]
+      P[Local policy and approval gateway]
+      W[Workspace and Git observers]
+      V --> X
+      H <--> X
+      X <--> P
+      W --> X
+    end
+    X <-->|Outbound WSS / HTTPS| API[Cloud FastAPI backend]
+    subgraph CLOUD[Cloud coordination layer]
+      API --> EV[Event processor]
+      API --> DB[(PostgreSQL)]
+      API --> R[(Redis)]
+      EV --> DB
+      EV --> N[Notification worker]
+      N --> PUSH[FCM / APNs / Expo]
+    end
+    PUSH --> M[Android / iOS React Native app]
+    M <-->|HTTPS / WSS| API

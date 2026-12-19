@@ -1,0 +1,26 @@
+name: CI Pipeline
+on: 
+  push: # Location of the push branch
+    branches: [main] 
+  pull_request:
+    branches: [main]
+
+# 2. Define the jobs to execute
+jobs:
+  build-and-test:
+    # Choose the virtual machine environment
+    runs-on: ubuntu-latest
+
+    # 3. Define the sequential steps
+    steps:
+      # Download your repository code onto the runner
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Set up your language runtime (example: Python)
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+
