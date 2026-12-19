@@ -1,0 +1,27 @@
+{
+  "name": "copilot-remote-control",
+  "displayName": "Copilot Remote Control",
+  "description": "Observability and remote coordination for Copilot sessions",
+  "version": "1.0.0",
+  "engines": {"vscode": "^1.90.0"},
+  "categories": ["Other"],
+  "main": "./out/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      {"command":"copilotRemoteControl.setup","title":"Copilot Remote Control: One-Time Setup"},
+      {"command":"copilotRemoteControl.registerWorkspace","title":"Copilot Remote Control: Register Workspace"},
+      {"command":"copilotRemoteControl.configureBackend","title":"Copilot Remote Control: Configure Backend Authentication"},
+      {"command":"copilotRemoteControl.testFastApiApproval","title":"Copilot Remote Control: Test FastAPI Approval"},
+      {"command":"copilotRemoteControl.showStatus","title":"Copilot Remote Control: Show Status"}
+    ],
+    "configuration": {
+      "title": "Copilot Remote Control",
+      "properties": {
+        "copilotRemoteControl.apiUrl": {"type":"string","default":"http://localhost:8000","description":"FastAPI backend URL"}
+      }
+    }
+  },
+  "scripts": {"compile":"tsc -p ./","watch":"tsc -watch -p ./"},
+  "devDependencies":{"@types/node":"^20","@types/vscode":"^1.90","typescript":"^5.4"}
+}

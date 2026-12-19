@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Copilot Remote Control",
+    "slug": "copilot-remote-control",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "platforms": [
+      "android",
+      "ios",
+      "web"
+    ],
+    "android": {
+      "package": "com.copilotremotecontrol.app"
+    },
+    "ios": {
+      "bundleIdentifier": "com.copilotremotecontrol.app"
+    },
+    "plugins": [
+      "expo-asset",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}

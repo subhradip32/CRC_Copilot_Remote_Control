@@ -1,0 +1,21 @@
+services:
+  backend:
+    build:
+      context: ../backend
+    environment:
+      DATABASE_PATH: /data/copilot.db
+      JWT_SECRET: ${JWT_SECRET:-change-this-development-secret}
+    volumes:
+      - backend-data:/data
+    ports:
+      - "8000:8000"
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+
+volumes:
+  backend-data:
+  redis-data:
