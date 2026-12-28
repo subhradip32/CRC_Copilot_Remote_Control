@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -12,6 +13,7 @@ from ..security import user_id
 
 
 router = APIRouter(prefix="/api/v1", tags=["approvals"])
+log = logging.getLogger("copilot_remote_control.approvals")
 
 
 @router.post("/approvals", status_code=201)
@@ -52,6 +54,7 @@ def approvals(uid: str = Header(..., alias="Authorization")):
 @router.post("/approvals/{approval_id}/decision")
 async def decide_approval(approval_id: str, body: DecisionRequest, uid: str = Header(..., alias="Authorization")):
     uid = user_id(uid)
+    log.info(json.dumps({"stage": "mobile.decision_received", "approval_id": approval_id, "decision": body.decision}))
     if body.decision not in ("approved", "rejected"):
         raise HTTPException(422, "Decision must be approved or rejected")
     with connect() as con:
@@ -64,5 +67,7 @@ async def decide_approval(approval_id: str, body: DecisionRequest, uid: str = He
             con.execute("UPDATE approvals SET status='expired' WHERE id=?", (approval_id,))
             raise HTTPException(409, "Approval expired")
         con.execute("UPDATE approvals SET status=? WHERE id=?", (body.decision, approval_id))
+    correlation_id = approval["correlation_id"] if "correlation_id" in approval.keys() else None
+    log.info(json.dumps({"stage": "decision.persisted", "correlation_id": correlation_id, "approval_id": approval_id, "decision": body.decision}))
     await broadcast_mobile(uid, {"type":"approval.updated","approval_id":approval_id,"status":body.decision})
     return {"id": approval_id, "status": body.decision}

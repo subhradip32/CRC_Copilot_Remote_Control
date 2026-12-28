@@ -53,3 +53,4 @@ class PreToolUseRequest(BaseModel):
     tool_name: str
     arguments: dict[str, Any] = {}
     timeout_seconds: int = 30
+    correlation_id: str | None = None

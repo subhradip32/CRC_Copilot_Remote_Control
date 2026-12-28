@@ -13,7 +13,8 @@
       {"command":"copilotRemoteControl.registerWorkspace","title":"Copilot Remote Control: Register Workspace"},
       {"command":"copilotRemoteControl.configureBackend","title":"Copilot Remote Control: Configure Backend Authentication"},
       {"command":"copilotRemoteControl.testFastApiApproval","title":"Copilot Remote Control: Test FastAPI Approval"},
-      {"command":"copilotRemoteControl.showStatus","title":"Copilot Remote Control: Show Status"}
+      {"command":"copilotRemoteControl.showStatus","title":"Copilot Remote Control: Show Status"},
+      {"command":"copilotRemoteControl.installHook","title":"Copilot Remote Control: Install Copilot Approval Hook"}
     ],
     "configuration": {
       "title": "Copilot Remote Control",
