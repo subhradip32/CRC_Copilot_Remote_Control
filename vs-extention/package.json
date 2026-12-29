@@ -6,19 +6,30 @@
   "engines": {"vscode": "^1.90.0"},
   "categories": ["Other"],
   "main": "./out/extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": [
+    "onStartupFinished",
+    "onCommand:copilotRemoteControl.setup",
+    "onCommand:copilotRemoteControl.registerWorkspace",
+    "onCommand:copilotRemoteControl.configureBackend",
+    "onCommand:copilotRemoteControl.testFastApiApproval",
+    "onCommand:copilotRemoteControl.showStatus",
+    "onCommand:copilotRemoteControl.logout",
+    "onCommand:copilotRemoteControl.installHook"
+  ],
   "contributes": {
     "commands": [
       {"command":"copilotRemoteControl.setup","title":"Copilot Remote Control: One-Time Setup"},
       {"command":"copilotRemoteControl.registerWorkspace","title":"Copilot Remote Control: Register Workspace"},
       {"command":"copilotRemoteControl.configureBackend","title":"Copilot Remote Control: Configure Backend Authentication"},
       {"command":"copilotRemoteControl.testFastApiApproval","title":"Copilot Remote Control: Test FastAPI Approval"},
-      {"command":"copilotRemoteControl.showStatus","title":"Copilot Remote Control: Show Status"}
+      {"command":"copilotRemoteControl.showStatus","title":"Copilot Remote Control: Show Status"},
+      {"command":"copilotRemoteControl.logout","title":"Copilot Remote Control: Log Out"},
+      {"command":"copilotRemoteControl.installHook","title":"Copilot Remote Control: Install Copilot Approval Hook"}
     ],
     "configuration": {
       "title": "Copilot Remote Control",
       "properties": {
-        "copilotRemoteControl.apiUrl": {"type":"string","default":"http://localhost:8000","description":"FastAPI backend URL"}
+        "copilotRemoteControl.apiUrl": {"type":"string","default":"http://127.0.0.1:8000","description":"FastAPI backend URL"}
       }
     }
   },

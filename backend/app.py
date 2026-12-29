@@ -2,7 +2,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .database import init_db
-from .realtime import mobile_socket
 from .routers.approvals import router as approvals_router
 from .routers.auth import router as auth_router
 from .routers.devices import router as devices_router
@@ -22,7 +21,6 @@ app.add_middleware(
 
 init_db()
 
-app.add_api_websocket_route("/ws/v1/mobile", mobile_socket)
 app.include_router(auth_router)
 app.include_router(devices_router)
 app.include_router(workspaces_router)
