@@ -54,3 +54,7 @@ class PreToolUseRequest(BaseModel):
     arguments: dict[str, Any] = {}
     timeout_seconds: int = 30
     correlation_id: str | None = None
+
+
+class KillSwitchRequest(BaseModel):
+    active: bool

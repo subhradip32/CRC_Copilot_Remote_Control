@@ -78,16 +78,46 @@ async function startHookBridge(context: vscode.ExtensionContext): Promise<http.S
         const backendResponse = await fetch(`${apiUrl()}/api/v1/hooks/pre-tool-use`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ session_id: sessionId, tool_name: toolName, arguments: toolArguments, timeout_seconds: 30, correlation_id: correlationId }),
-          signal: AbortSignal.timeout(35000),
+          body: JSON.stringify({ session_id: sessionId, tool_name: toolName, arguments: toolArguments, timeout_seconds: 20, correlation_id: correlationId }),
+          signal: AbortSignal.timeout(5000),
         });
-        const result = await backendResponse.json() as { permissionDecision?: string; permissionDecisionReason?: string };
+        if (!backendResponse.ok) throw new Error("Unable to create remote approval");
+        const created = await backendResponse.json() as { approval_id?: string; expires_at?: string; status?: string };
+        if (!created.approval_id) throw new Error("Approval ID was not returned");
+        const deadline = Date.now() + 18000;
+        let result: { permissionDecision: string; permissionDecisionReason?: string } = {
+          permissionDecision: "deny",
+          permissionDecisionReason: "Remote approval timed out",
+        };
+        while (Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          const statusResponse = await fetch(`${apiUrl()}/api/v1/approvals/${encodeURIComponent(created.approval_id)}`, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(3000),
+          });
+          if (!statusResponse.ok) continue;
+          const approval = await statusResponse.json() as { status?: string };
+          const status = approval.status?.toUpperCase();
+          if (status === "APPROVED") {
+            result = { permissionDecision: "allow" };
+            break;
+          }
+          if (status === "DENIED") {
+            result = { permissionDecision: "deny", permissionDecisionReason: "Remote approval denied" };
+            break;
+          }
+          if (status === "EXPIRED") {
+            result = { permissionDecision: "deny", permissionDecisionReason: "Remote approval expired" };
+            break;
+          }
+          if (status === "CANCELLED") {
+            result = { permissionDecision: "deny", permissionDecisionReason: "Remote approval cancelled" };
+            break;
+          }
+        }
         bridgeLog(context, "bridge.backend_response_received", correlationId, { status: backendResponse.status });
         response.writeHead(backendResponse.ok ? 200 : 502, { "Content-Type": "application/json" });
-        response.end(JSON.stringify(backendResponse.ok ? result : {
-          permissionDecision: "deny",
-          permissionDecisionReason: "Remote approval service unavailable",
-        }));
+        response.end(JSON.stringify(result));
       } catch (error) {
         let correlationId: string | undefined;
         try {
@@ -137,7 +167,7 @@ async function installCopilotHook(context: vscode.ExtensionContext): Promise<voi
 }
 
 function apiUrl(): string {
-  return (vscode.workspace.getConfiguration("copilotRemoteControl").get<string>("apiUrl") || "http://localhost:8000").replace(/\/$/, "");
+  return (vscode.workspace.getConfiguration("copilotRemoteControl").get<string>("apiUrl") || "http://127.0.0.1:8000").replace(/\/$/, "");
 }
 
 function rootHash(root: string): string {
@@ -161,18 +191,38 @@ async function authenticate(context: vscode.ExtensionContext, forcePrompt = fals
   const password = mode ? await vscode.window.showInputBox({ prompt: "Password", password: true, ignoreFocusOut: true }) : undefined;
   if (!mode || !email || !password) return;
 
-  const response = await fetch(`${apiUrl()}/api/v1/auth/${mode}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-  });
-  if (!response.ok) {
-    vscode.window.showErrorMessage(`Authentication failed: ${await response.text()}`);
+  const url = `${apiUrl()}/api/v1/auth/${mode}`;
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      vscode.window.showErrorMessage(`Authentication failed (${response.status}) at ${url}: ${detail}`);
+      return;
+    }
+    const auth = await response.json() as { access_token?: string };
+    if (!auth.access_token) {
+      vscode.window.showErrorMessage(`Authentication response at ${url} did not contain an access token.`);
+      return;
+    }
+    await context.secrets.store(TOKEN_KEY, auth.access_token);
+    const stored = await context.secrets.get(TOKEN_KEY);
+    if (!stored) {
+      vscode.window.showErrorMessage("Authentication succeeded but VS Code could not store the session token.");
+      return;
+    }
+    vscode.window.showInformationMessage("Copilot Remote Control authentication configured.");
+    return stored;
+  } catch (error) {
+    vscode.window.showErrorMessage(
+      `Unable to reach authentication backend at ${url}: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return;
   }
-  const auth = await response.json() as { access_token: string };
-  await context.secrets.store(TOKEN_KEY, auth.access_token);
-  return auth.access_token;
 }
 
 async function authenticatedRequest(token: string, path: string, init: RequestInit = {}): Promise<Response> {
@@ -248,6 +298,16 @@ async function ensureConfigured(context: vscode.ExtensionContext, prompt: boolea
 }
 
 export function activate(context: vscode.ExtensionContext) {
+  const diagnosticChannel = vscode.window.createOutputChannel("Copilot Remote Control");
+  diagnosticChannel.appendLine("Copilot Remote Control activation started");
+  diagnosticChannel.show(true);
+  console.log("Copilot Remote Control extension activated", {
+    extensionUri: context.extensionUri.toString(),
+    workspaceFolders: vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) || [],
+  });
+  diagnosticChannel.appendLine(`Extension URI: ${context.extensionUri.toString()}`);
+  diagnosticChannel.appendLine(`Workspace folders: ${(vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath).join(", ") || "(none)"}`);
+  vscode.window.showInformationMessage("Copilot Remote Control extension activated.");
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   status.text = "$(radio-tower) Remote Control";
   status.command = "copilotRemoteControl.showStatus";
@@ -262,7 +322,7 @@ export function activate(context: vscode.ExtensionContext) {
       }
     });
 
-  context.subscriptions.push(status);
+  context.subscriptions.push(status, diagnosticChannel);
   context.subscriptions.push(
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       void (async () => {
@@ -271,21 +331,28 @@ export function activate(context: vscode.ExtensionContext) {
       })();
     }),
     vscode.commands.registerCommand("copilotRemoteControl.setup", async () => {
-      const token = await context.secrets.get(TOKEN_KEY);
-      if (token) {
+      diagnosticChannel.appendLine("One-Time Setup command invoked");
+      let token = await context.secrets.get(TOKEN_KEY);
+      if (!token) token = await ensureConfigured(context, true);
+      if (!token) return;
+      try {
         await syncWorkspaces(context, token);
-        vscode.window.showInformationMessage("Copilot Remote Control is already configured; workspaces and sessions are synchronized.");
-        return;
+        vscode.window.showInformationMessage("Copilot Remote Control is configured; workspaces and sessions are synchronized.");
+      } catch (error) {
+        vscode.window.showErrorMessage(error instanceof Error ? error.message : "Remote Control setup failed");
       }
-      await ensureConfigured(context, true);
     }),
     vscode.commands.registerCommand("copilotRemoteControl.configureBackend", async () => {
-      const token = await context.secrets.get(TOKEN_KEY);
-      if (token) {
-        vscode.window.showInformationMessage("Backend authentication is already configured.");
-        return;
+      diagnosticChannel.appendLine("Configure Backend command invoked");
+      let token = await context.secrets.get(TOKEN_KEY);
+      if (!token) token = await authenticate(context, false);
+      if (!token) return;
+      try {
+        await syncWorkspaces(context, token);
+        vscode.window.showInformationMessage("Backend authentication and workspace/session setup are configured.");
+      } catch (error) {
+        vscode.window.showErrorMessage(error instanceof Error ? error.message : "Backend setup failed");
       }
-      await authenticate(context, false);
     }),
     vscode.commands.registerCommand("copilotRemoteControl.registerWorkspace", async () => {
       const token = await context.secrets.get(TOKEN_KEY);
@@ -293,8 +360,26 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.window.showWarningMessage("Run Copilot Remote Control: One-Time Setup first.");
         return;
       }
-      await syncWorkspaces(context, token);
-      vscode.window.showInformationMessage("Current workspaces and sessions synchronized.");
+      try {
+        await syncWorkspaces(context, token);
+        vscode.window.showInformationMessage("Current workspaces and sessions synchronized.");
+      } catch (error) {
+        vscode.window.showErrorMessage(error instanceof Error ? error.message : "Workspace synchronization failed");
+      }
+    }),
+    vscode.commands.registerCommand("copilotRemoteControl.logout", async () => {
+      const choice = await vscode.window.showWarningMessage(
+        "Log out of Copilot Remote Control on this VS Code profile?",
+        { modal: true },
+        "Log Out",
+      );
+      if (choice !== "Log Out") return;
+      await context.secrets.delete(TOKEN_KEY);
+      await context.globalState.update(WORKSPACE_MAP_KEY, {});
+      await context.globalState.update(SESSION_MAP_KEY, {});
+      await context.globalState.update("copilotRemoteControl.workspaceId", undefined);
+      await context.globalState.update("copilotRemoteControl.sessionId", undefined);
+      vscode.window.showInformationMessage("Logged out of Copilot Remote Control.");
     }),
     vscode.commands.registerCommand("copilotRemoteControl.installHook", async () => {
       await installCopilotHook(context);
@@ -317,17 +402,25 @@ export function activate(context: vscode.ExtensionContext) {
       });
       vscode.window.showInformationMessage(`FastAPI approval response (${response.status}): ${await response.text()}`);
     }),
-    vscode.commands.registerCommand("copilotRemoteControl.showStatus", () => {
+    vscode.commands.registerCommand("copilotRemoteControl.showStatus", async () => {
+      diagnosticChannel.appendLine("Show Status command invoked");
       const count = vscode.workspace.workspaceFolders?.length || 0;
-      const token = context.secrets.get(TOKEN_KEY);
-      void token.then(value => {
-        const sessions = sessionMap(context);
-        const folder = vscode.workspace.workspaceFolders?.[0];
-        const sessionId = folder ? sessions[rootHash(folder.uri.fsPath)] : undefined;
-        vscode.window.showInformationMessage(
-          `Copilot Remote Control active; ${count} open workspace${count === 1 ? "" : "s"}; authentication ${value ? "configured" : "missing"}; session ${sessionId || "missing"}.`,
-        );
-      });
+      const token = await context.secrets.get(TOKEN_KEY);
+      let sessionId: string | undefined;
+      let syncError: string | undefined;
+      if (token) {
+        try {
+          await syncWorkspaces(context, token);
+          const sessions = sessionMap(context);
+          const folder = vscode.workspace.workspaceFolders?.[0];
+          sessionId = folder ? sessions[rootHash(folder.uri.fsPath)] : undefined;
+        } catch (error) {
+          syncError = error instanceof Error ? error.message : "Unknown synchronization error";
+        }
+      }
+      vscode.window.showInformationMessage(
+        `Copilot Remote Control active; ${count} open workspace${count === 1 ? "" : "s"}; authentication ${token ? "configured" : "missing"}; session ${sessionId || "missing"}${syncError ? `; sync error: ${syncError}` : "."}`,
+      );
     }),
   );
 }

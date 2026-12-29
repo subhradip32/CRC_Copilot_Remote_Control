@@ -41,6 +41,9 @@ def init_db() -> None:
         if "correlation_id" not in approval_columns:
             con.execute("ALTER TABLE approvals ADD COLUMN correlation_id TEXT")
         con.execute("CREATE INDEX IF NOT EXISTS idx_approvals_correlation_id ON approvals(correlation_id)")
+        user_columns = {row["name"] for row in con.execute("PRAGMA table_info(users)").fetchall()}
+        if "kill_switch" not in user_columns:
+            con.execute("ALTER TABLE users ADD COLUMN kill_switch INTEGER NOT NULL DEFAULT 0")
 
 
 def row_dict(row: sqlite3.Row) -> dict[str, Any]:

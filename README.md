@@ -25,7 +25,7 @@ API docs: `http://localhost:8000/docs`.
 
 ## FastAPI hook approval
 
-The extension and hook integrations call FastAPI's `/api/v1/hooks/pre-tool-use` endpoint. FastAPI creates the approval, broadcasts it over the mobile WebSocket, waits for a bounded decision, and returns the hook decision. There is no Node gateway in the runtime.
+The hook bridge calls FastAPI's `/api/v1/hooks/pre-tool-use` endpoint to create an approval and receives an approval ID. The bridge polls the authenticated approval-status REST endpoint for the decision. The mobile app uses authenticated REST polling to display approvals and submit decisions. There is no WebSocket dependency in the approval flow and no Node gateway in the runtime.
 
 ## Mobile
 
